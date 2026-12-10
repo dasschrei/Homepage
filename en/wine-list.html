@@ -339,12 +339,18 @@ function karteKapitel(alle) {
   // Innerhalb eines Winzers: Rebsorte nach Rebsorte (alphabetisch, Cuvées/Weinnamen zuletzt),
   // darin Lage nach Lage und je Lage vom jüngsten zum ältesten Jahrgang. Schaumweine behalten die Kartenreihenfolge.
   const sn = t => norm(String(t ?? '').replace(/ß/g, 'ss'));
-  const rebKey = w => {
+  const rebEigen = w => {
     const reben = (w.details?.rebsorten || []).filter(r => r.name);
     const eine = reben.length <= 1 ? (reben[0]?.name || w.rebsorte || '') : '';
     if (!eine || /[,/&+]|cuv[ée]e/i.test(eine)) return '';
     return rebKanon(eine);
   };
+  // Fehlt bei einem Jahrgang die Rebsorte, gilt die Rebsorte desselben Weins (gleicher Winzer, gleiche Kartenzeile) aus einem anderen Jahrgang.
+  // Sonst rutscht dieser Jahrgang ans Ende des Winzers (wie eine Cuvée), z. B. 2024 Julien Renard Riesling Le Ch'ti hinter 2022 (10.12.2026).
+  const weinKey = w => w.art + '|' + norm(w.winzer) + '|' + sn(kartenText(w));
+  const rebVomWein = new Map();
+  for (const w of ws) { const r = rebEigen(w); if (r && !rebVomWein.has(weinKey(w))) rebVomWein.set(weinKey(w), r); }
+  const rebKey = w => rebEigen(w) || rebVomWein.get(weinKey(w)) || '';
   const imWinzer = (a, b) => a.art === 'Schaumwein' || b.art === 'Schaumwein'
     ? pos(a) - pos(b) || (b.jahrgang ?? 0) - (a.jahrgang ?? 0)
     : !rebKey(a) - !rebKey(b) || rebKey(a).localeCompare(rebKey(b), 'de') || sn(kartenText(a)).localeCompare(sn(kartenText(b)), 'de')
