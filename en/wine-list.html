@@ -118,6 +118,8 @@ html.no-js .wk__ohne-skript{position:static;width:auto;height:auto;clip:auto;max
   </div>
 </footer>
 
+<style>.wk__app{font-size:12px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;margin:18px 0 8px;padding-left:14px;border-left:2px solid currentColor}</style>
+<script src="../assets/chateaux.js"></script>
 <script>
 // Live aus der Lager-App (Supabase-Funktion karte-oeffentlich). Gleiche Hausregeln wie die gedruckte Karte.
 const QUELLE = 'https://bkzcvyvztjpmlbwnvnct.supabase.co/functions/v1/karte-oeffentlich';
@@ -159,9 +161,105 @@ const RAUS = [
   /(?<!\p{L})(wein aus österreich|österreichischer wein|qualitätswein|prädikatswein|landwein|tafelwein|vin de france|vino d'italia|vin de pays|dac|ried|riede|igt|igp|docg|doc|aoc|aop|weinland|steirerland|bergland)(?!\p{L})/giu
 ];
 const OESTERREICH_LAENDER = /(?<!\p{L})(burgenland|niederösterreich|steiermark)(?!\p{L})/giu;
+// Bordeaux steht auf der Karte ganz ohne Klassifizierung (Jakobs Wunsch, 08.12.2026):
+// kein Grand Cru Classé, 1er/2e … Cru Classé, Cru Bourgeois, Cru Artisan, Saint-Émilion Grand Cru usw.
+const BORDEAUX_GEBIETE = ['bordeaux', 'medoc', 'haut medoc', 'graves', 'pessac leognan', 'sauternes', 'barsac', 'saint emilion', 'st emilion',
+  'pomerol', 'lalande de pomerol', 'fronsac', 'canon fronsac', 'entre deux mers', 'pauillac', 'margaux', 'saint julien', 'st julien',
+  'saint estephe', 'st estephe', 'listrac', 'moulis', 'cotes de bourg', 'blaye', 'castillon', 'cotes de bordeaux', 'bordeaux superieur'];
+const istBordeaux = w => { const g = norm(w?.gebiet); return !!g && BORDEAUX_GEBIETE.some(b => g === b || g.includes(b)) || !!BORDEAUX.info(w); };
+const BORDEAUX_KLASS = [
+  /(?<!\p{L})((1er|1\.?\s*er|premier|premiers|2\.?\s*(e|è|ème|eme|nd)|deuxi[eè]mes?|3\.?\s*(e|è|ème|eme)|troisi[eè]mes?|4\.?\s*(e|è|ème|eme)|quatri[eè]mes?|5\.?\s*(e|è|ème|eme)|cinqui[eè]mes?)\s+)?(grands?\s+)?crus?\s+(class[ée]s?|bourgeois|artisans?|sup[ée]rieurs?)(\s+(sup[ée]rieurs?|exceptionnels?|de\s+graves|du\s+m[ée]doc|(en\s+)?1855|[„"(]?[AB][“")]?(?!\p{L})))*(?!\p{L})/giu,
+  /(?<!\p{L})(1er|1\.?\s*er|premier|grands?)\s+crus?(?!\p{L})/giu,
+  /(?<!\p{L})(class[ée]s?|classified growth)(?!\p{L})/giu
+];
+function ohneBordeauxKlass(t, w) {
+  if (!istBordeaux(w)) return t;
+  let s = String(t || '');
+  for (const re of BORDEAUX_KLASS) s = s.replace(re, ' ');
+  return s.replace(/\s*[,|]\s*(?=[,|]|$)/g, '').replace(/^[\s,|–-]+|[\s,|–-]+$/g, '').replace(/\s{2,}/g, ' ').trim();
+}
+// Akzente auf der Karte (Jakobs Regeln vom 09.12.2026). Ändert nur die Anzeige (Karte, PDF, Etikett), nie die Daten im Lager.
+// 1. Nur feste, vollständige Begriffe aus den Listen unten, nur wenn sie genau so (ohne Akzente) als ganzes Wort bzw. ganze Wortfolge dastehen.
+//    Groß-/Kleinschreibung und Bindestrich/Leerzeichen bleiben wie eingegeben.
+// 2. „Rose“ wird nur „Rosé“, wenn es die Weinart ist: am Ende der Zeile, vor Brut / Extra Brut / Brut Nature oder in festen Begriffen (Rosé de Saignée …).
+// 3. Ausnahmen werden nie verändert (Eigennamen, Orte ohne Akzent). Einfach hier ergänzen.
+const AKZENT_AUSNAHMEN = ['Cascina delle Rose', 'Monthelie'];
+// Begriffe für alle Länder
+const AKZENT_BEGRIFFE = [
+  // Bordeaux
+  'Médoc', 'Haut-Médoc', 'Listrac-Médoc', 'Saint-Émilion', 'Saint-Émilion Grand Cru', 'Montagne-Saint-Émilion', 'Lussac-Saint-Émilion', 'Puisseguin-Saint-Émilion',
+  'Saint-Georges-Saint-Émilion', 'Pessac-Léognan', 'Saint-Estèphe', 'Néac', 'Bordeaux Supérieur', 'Premières Côtes de Bordeaux',
+  'Côtes de Bordeaux', 'Côtes de Bourg', 'Côtes de Castillon', 'Castillon Côtes de Bordeaux', 'Blaye Côtes de Bordeaux', 'Francs Côtes de Bordeaux',
+  // Burgund, Beaujolais
+  'Côte de Nuits', 'Côte de Nuits-Villages', 'Côte de Beaune', 'Côte de Beaune-Villages', 'Côte d’Or', 'Côte Chalonnaise',
+  'Hautes-Côtes de Nuits', 'Hautes-Côtes de Beaune', 'Bourgogne Hautes-Côtes de Nuits', 'Bourgogne Hautes-Côtes de Beaune', 'Bourgogne Côte d’Or',
+  'Vosne-Romanée', 'Romanée-Conti', 'Romanée-Saint-Vivant', 'La Romanée', 'Échezeaux', 'Grands-Échezeaux', 'Flagey-Échezeaux',
+  'Bâtard-Montrachet', 'Criots-Bâtard-Montrachet', 'Bienvenues-Bâtard-Montrachet', 'Savigny-lès-Beaune', 'Chorey-lès-Beaune',
+  'Mâcon', 'Mâcon-Villages', 'Mâconnais', 'Pouilly-Fuissé', 'Saint-Véran', 'Viré-Clessé', 'Aligoté', 'Bourgogne Aligoté',
+  'Moulin-à-Vent', 'Chénas', 'Régnié', 'Juliénas', 'Côte de Brouilly',
+  // Rhône, Süden
+  'Rhône', 'Côtes du Rhône', 'Côtes du Rhône Villages', 'Côtes-du-Rhône', 'Côte-Rôtie', 'Côte Rôtie', 'Côte Blonde', 'Côte Brune', 'Châteauneuf-du-Pape',
+  'Saint-Péray', 'Costières de Nîmes', 'Corbières', 'Faugères', 'Pézenas', 'Côtes de Provence', 'Côtes du Roussillon', 'Côtes du Roussillon Villages',
+  'Côtes de Gascogne', 'Jurançon', 'Mourvèdre', 'Négrette', 'Sémillon',
+  // Loire, Jura, Savoie, Elsass
+  'Pouilly-Fumé', 'Savennières', 'Coulée de Serrant', 'Muscadet Sèvre et Maine', 'Sèvre et Maine', 'Jasnières', 'Côtes du Jura', 'Jacquère',
+  'Vendanges Tardives', 'Sélection de Grains Nobles', 'Crémant', 'Crémant d’Alsace', 'Crémant de Bourgogne', 'Crémant de Loire', 'Crémant du Jura',
+  'Crémant de Limoux', 'Crémant de Bordeaux', 'Crémant de Luxembourg', 'Crémant de Savoie', 'Crémant de Die',
+  // Champagne, Schaumwein
+  'Épernay', 'Côte des Blancs', 'Vallée de la Marne', 'Trépail', 'Méthode Champenoise', 'Méthode Traditionnelle', 'Méthode Ancestrale',
+  'Pétillant Naturel', 'Pét-Nat', 'Cuvée', 'Cuvées', 'Première Cuvée', 'Cuvée Prestige', 'Grande Cuvée',
+  // Spanien, Portugal, Ungarn
+  'Albariño', 'Rías Baixas', 'Mencía', 'Penedès', 'Empordà', 'Cariñena', 'Pedro Ximénez', 'Sanlúcar de Barrameda', 'Málaga', 'Txakolí',
+  'Castilla y León', 'Setúbal', 'Moscatel de Setúbal', 'Antão Vaz', 'Sousão', 'Tinto Cão', 'Hárslevelű', 'Tokaji Aszú', 'Aszú', 'Kékfrankos',
+  // Umlaute
+  'Grüner Veltliner', 'Blaufränkisch', 'Spätburgunder', 'Müller-Thurgau'
+];
+// Nur bei französischen Weinen (auf Deutsch oder in anderen Ländern ohne Akzent üblich)
+const AKZENT_FRANKREICH = ['Château', 'Châteaux', 'Réserve', 'Grande Réserve', 'Sélection', 'Prieuré', 'Frères', 'Père et Fils', 'Brut Réserve', 'Cuvée de Réserve'];
+// Rosé als Weinart: feste Begriffe, sonst nur am Ende oder vor der Dosage
+const ROSE_BEGRIFFE = ['Rosé de Saignée', 'Rosé d’Assemblage', 'Rosé de Meunier', 'Bulle de Rosé', 'Rosé des Riceys'];
+const ROSE_RE = /(?<![\p{L}\p{N}’'])(rose)(?=\s*$|\s+(?:brut nature|extra brut|brut)(?![\p{L}\p{N}]))/giu;
+const AKZ_OHNE = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC');
+const AKZ_TRENN = '[\\s’\'-]+';
+const akzRe = text => new RegExp(`(?<![\\p{L}\\p{N}])${AKZ_OHNE(text).split(/[\s’'-]+/)
+  .map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(AKZ_TRENN)}(?![\\p{L}\\p{N}])`, 'giu');
+let AKZ_LISTEN;
+function akzListen() {
+  if (AKZ_LISTEN) return AKZ_LISTEN;
+  // längere Begriffe zuerst, damit „Saint-Émilion Grand Cru“ vor „Saint-Émilion“ greift
+  const bau = arr => [...new Set(arr)].sort((a, b) => b.length - a.length)
+    .map(ziel => ({ re: akzRe(ziel), woerter: ziel.split(/[\s’'-]+/) }));
+  return (AKZ_LISTEN = { alle: bau([...AKZENT_BEGRIFFE, ...ROSE_BEGRIFFE]), fr: bau(AKZENT_FRANKREICH), aus: AKZENT_AUSNAHMEN.map(akzRe) });
+}
+const akzFall = (ziel, wie) => wie === wie.toUpperCase() && wie !== wie.toLowerCase() ? ziel.toUpperCase()
+  : wie === wie.toLowerCase() ? ziel.toLowerCase() : ziel[0].toUpperCase() + ziel.slice(1);
+// Liefert den Text mit Akzenten und die Liste der Änderungen (von → nach)
+function akzenteMit(t, w) {
+  const aend = [];
+  if (!t) return { text: t || '', aend };
+  const L = akzListen();
+  // Ausnahmen und bereits ersetzte Begriffe ausblenden, damit nichts doppelt oder in Eigennamen ersetzt wird
+  const tresor = [];
+  const weg = x => { tresor.push(x); return `${tresor.length - 1}`; };
+  let s = String(t);
+  for (const re of L.aus) s = s.replace(re, weg);
+  for (const { re, woerter } of w?.land === 'Frankreich' ? [...L.alle, ...L.fr] : L.alle) {
+    s = s.replace(re, ganz => {
+      const teile = ganz.split(/([\s’'-]+)/);
+      const neu = teile.map((x, i) => i % 2 ? x : akzFall(woerter[i / 2], x)).join('');
+      if (neu !== ganz) aend.push({ von: ganz, nach: neu });
+      return weg(neu);
+    });
+  }
+  s = s.replace(ROSE_RE, ganz => { const neu = akzFall('Rosé', ganz); aend.push({ von: ganz, nach: neu }); return neu; });
+  while (/\d+/.test(s)) s = s.replace(/(\d+)/g, (_, i) => tresor[i]);
+  return { text: s, aend };
+}
+const akzente = (t, w) => akzenteMit(t, w).text;
 function karteSauber(t, w) {
   let s = String(t || '');
   for (const re of RAUS) s = s.replace(re, ' ');
+  s = ohneBordeauxKlass(s, w);
   if (w?.land === 'Österreich') s = s.replace(OESTERREICH_LAENDER, ' ');
   s = s.replace(/(?<!\p{L})(premier|1er|1\.?\s*er)\s+cru(?!\p{L})/giu, '1er Cru').replace(/(?<!\p{L})grand\s+cru(?!\p{L})/giu, 'Grand Cru');
   // GG (Großes Gewächs) steht immer am Ende
@@ -170,14 +268,32 @@ function karteSauber(t, w) {
 }
 const reEsc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Gleiche Rebsorte unter anderem Namen bzw. anderer Schreibweise (ß/ss wird automatisch gleich behandelt)
-const REB_NAMEN = [['Chardonnay', 'Morillon'], ['Weißburgunder', 'Pinot Blanc', 'Pinot Bianco', 'Klevner'],
-  ['Grauburgunder', 'Pinot Gris', 'Pinot Grigio', 'Ruländer'], ['Blauburgunder', 'Pinot Noir', 'Spätburgunder'],
-  ['Sauvignon Blanc', 'Sauvignon'], ['Gelber Muskateller', 'Muskateller'], ['Blaufränkisch', 'Lemberger'], ['Welschriesling', 'Riesling Italico']];
-const rebSn = t => norm(String(t ?? '').replace(/ß/g, 'ss'));
+// Leerzeichen und Bindestriche zählen nicht (Weiss-Burgunder = Weissburgunder), „Weißer Burgunder“ steht als eigener Name in der Liste (08.12.2026).
+const REB_NAMEN = [['Chardonnay', 'Morillon'], ['Weißburgunder', 'Weißer Burgunder', 'Pinot Blanc', 'Pinot Bianco', 'Klevner'],
+  ['Grauburgunder', 'Grauer Burgunder', 'Pinot Gris', 'Pinot Grigio', 'Ruländer'],
+  ['Blauburgunder', 'Blauer Burgunder', 'Pinot Noir', 'Spätburgunder', 'Blauer Spätburgunder', 'Pinot Nero'],
+  ['Sauvignon Blanc', 'Sauvignon'], ['Gelber Muskateller', 'Muskateller', 'Muscat'], ['Blaufränkisch', 'Lemberger', 'Kékfrankos'],
+  ['Welschriesling', 'Riesling Italico', 'Graševina', 'Olaszrizling'], ['Riesling', 'Rheinriesling', 'Weißer Riesling'],
+  ['Grüner Veltliner', 'Veltliner'], ['Zweigelt', 'Blauer Zweigelt', 'Rotburger'], ['St. Laurent', 'Sankt Laurent', 'Saint Laurent'],
+  ['Blauer Portugieser', 'Portugieser'], ['Silvaner', 'Sylvaner', 'Grüner Silvaner'], ['Müller-Thurgau', 'Rivaner'],
+  ['Syrah', 'Shiraz'], ['Grenache', 'Garnacha', 'Cannonau'], ['Mourvèdre', 'Monastrell'], ['Chenin Blanc', 'Chenin'],
+  ['Furmint', 'Mosler', 'Šipon'], ['Zierfandler', 'Spätrot']];
+const rebSn = t => norm(String(t ?? '').replace(/ß/g, 'ss')).replace(/ /g, '');
+// Suchmuster für eine Rebsorte: ß/ss gleich, Leerzeichen/Bindestrich/Punkt dazwischen beliebig
+const rebMuster = x => [...x.replace(/ss/g, 'ß')].map(c => c === 'ß' ? '(?:ß|ss)[\\s.-]*' : /[\s.-]/.test(c) ? '' : reEsc(c) + '[\\s.-]*').join('').replace(/\[\\s\.-\]\*$/, '');
 const rebGruppe = r => REB_NAMEN.find(g => g.some(x => rebSn(x) === rebSn(r))) || [r];
 const rebKanon = r => rebSn(rebGruppe(r)[0]);
-function kartenText(w) {
-  if (w.kartenzeile) return w.kartenzeile;
+// Kartenzeile immer mit richtigen Akzenten (auch Hand-Kartenzeile)
+function kartenText(w) { return akzente(kartenTextRoh(w), w); }
+function kartenTextRoh(w) {
+  // Bordeaux-Château aus der Datenbank (chateaux.js, wie Lager-App v50)
+  const bx = BORDEAUX.info(w);
+  if (bx) {
+    const basis = w.kartenzeile ? ohneBordeauxKlass(w.kartenzeile, w)
+      : [bx.name, bx.zweitwein ? BORDEAUX.nameOhneHerkunft(karteSauber(w.name || '', w), bx) : ''].filter(Boolean).join(' ');
+    return [basis, bx.klass].filter(Boolean).join(' ');
+  }
+  if (w.kartenzeile) return ohneBordeauxKlass(w.kartenzeile, w);
   const d = w.details || {}, bz = bezeichnung(w);
   if (w.art === 'Schaumwein') {
     const typ = schaumTyp(w);
@@ -195,10 +311,12 @@ function kartenText(w) {
   if (mitReb) {
     // Rebsorte immer vorne, nicht doppelt
     // auch in anderer Schreibweise (Weissburgunder) oder unter dem Namen des Winzers (Morillon statt Chardonnay)
-    const namen = [...new Set([einzel, ...rebGruppe(einzel)].flatMap(x => [x, x.replace(/ß/g, 'ss')]))].sort((a, b) => b.length - a.length);
-    const treffer = rest.match(new RegExp(`(?<!\\p{L})(${namen.map(reEsc).join('|')})(?!\\p{L})`, 'iu'));
-    if (treffer && rebSn(treffer[1]) !== rebSn(einzel)) zeigeReb = treffer[1];
-    rest = rest.replace(new RegExp(`(?<!\\p{L})(${namen.map(reEsc).join('|')})(?!\\p{L})`, 'giu'), ' ').replace(/\s{2,}/g, ' ').trim();
+    // Steht die Rebsorte im Weinnamen anders geschrieben (Weisser Burgunder statt Weißburgunder), gilt die Schreibweise aus dem Weinnamen.
+    const namen = [...new Set([einzel, ...rebGruppe(einzel)])].sort((a, b) => b.length - a.length).map(rebMuster);
+    const rebRe = flags => new RegExp(`(?<!\\p{L})(${namen.join('|')})(?!\\p{L})`, flags);
+    const treffer = rest.match(rebRe('iu'));
+    if (treffer && rebSn(treffer[1]) !== rebSn(einzel)) zeigeReb = treffer[1].trim();
+    rest = rest.replace(rebRe('giu'), ' ').replace(/\s{2,}/g, ' ').trim();
     rest = karteSauber(rest, w);
   }
   return [w.winzer, mitReb ? zeigeReb : '', rest].filter(Boolean).join(' ');
@@ -206,12 +324,18 @@ function kartenText(w) {
 function karteKapitel(alle) {
   const ws = state.weine.filter(w => w.auf_weinkarte !== false && w.vk != null && (alle || lagerVon(w.id).hauptlager > 0));
   const pos = w => w.karte_pos ?? 1e6;
-  const gruppiere = (arr, key) => {
+  const gruppiere = (arr, key, rang = () => 0) => {
     const m = new Map();
     for (const w of arr) { const k = key(w); if (!m.has(k)) m.set(k, []); m.get(k).push(w); }
     const mp = g => Math.min(...g.map(pos));
-    return [...m].sort((a, b) => mp(a[1]) - mp(b[1]) || String(a[0]).localeCompare(String(b[0]), 'de'));
+    return [...m].sort((a, b) => rang(a[0]) - rang(b[0]) || mp(a[1]) - mp(b[1]) || String(a[0]).localeCompare(String(b[0]), 'de'));
   };
+  // Länder: erst alle europäischen, dann die Neue Welt (USA, Südafrika …); innerhalb beider Gruppen bleibt die Kartenreihenfolge (27.11.2026).
+  const EUROPA = new Set(['Österreich', 'Deutschland', 'Frankreich', 'Italien', 'Spanien', 'Portugal', 'Schweiz', 'Slowenien', 'Ungarn',
+    'Kroatien', 'Griechenland', 'Tschechien', 'Slowakei', 'Georgien', 'Luxemburg', 'England', 'Großbritannien', 'Vereinigtes Königreich',
+    'Rumänien', 'Bulgarien', 'Serbien', 'Moldawien', 'Moldau', 'Nordmazedonien', 'Montenegro', 'Bosnien und Herzegowina', 'Albanien',
+    'Belgien', 'Niederlande', 'Dänemark', 'Schweden', 'Polen', 'Zypern', 'Malta', 'Liechtenstein', 'Armenien', 'Ukraine']);
+  const landRang = l => !l || EUROPA.has(l) ? 0 : 1;
   // Innerhalb eines Winzers: Rebsorte nach Rebsorte (alphabetisch, Cuvées/Weinnamen zuletzt),
   // darin Lage nach Lage und je Lage vom jüngsten zum ältesten Jahrgang. Schaumweine behalten die Kartenreihenfolge.
   const sn = t => norm(String(t ?? '').replace(/ß/g, 'ss'));
@@ -226,6 +350,11 @@ function karteKapitel(alle) {
     : !rebKey(a) - !rebKey(b) || rebKey(a).localeCompare(rebKey(b), 'de') || sn(kartenText(a)).localeCompare(sn(kartenText(b)), 'de')
       || (b.jahrgang ?? 0) - (a.jahrgang ?? 0) || pos(a) - pos(b);
   const gruppen = arr => gruppiere(arr, w => norm(w.winzer)).map(([, g]) => g.sort(imWinzer));
+  const bdxGebiet = w => BORDEAUX.info(w) || (w.land === 'Frankreich' && BORDEAUX.istBordeauxGebiet(w.gebiet)) ? 'Bordeaux' : w.gebiet || '';
+  const bdxName = w => BORDEAUX.info(w)?.name || w.winzer || '';
+  const bdxRang = g => Math.min(...g.map(w => BORDEAUX.info(w)?.rang ?? 9));
+  const bdxGruppen = arr => gruppiere(arr, w => norm(bdxName(w))).map(([, g]) => g.sort(imWinzer))
+    .sort((a, b) => bdxRang(a) - bdxRang(b) || sn(bdxName(a[0])).replace(/^chateau /, '').localeCompare(sn(bdxName(b[0])).replace(/^chateau /, ''), 'de'));
   const kapitel = [];
   // Champagner: eigenes Kapitel nach Rosé, Cuvée, Blanc de Blancs, Blanc de Noirs
   const istChamp = w => w.art === 'Schaumwein' && schaumTyp(w) === 'Champagner';
@@ -247,8 +376,13 @@ function karteKapitel(alle) {
     const rest = [...ws.filter(w => w.art === art && !istChamp(w)), ...(art === 'Süß' ? praedKopien : [])];
     if (!rest.length) continue;
     const abschnitte = [];
-    for (const [land, lw] of gruppiere(rest, w => w.land || '')) {
-      for (const [gebiet, gw] of gruppiere(lw, w => w.gebiet || '')) abschnitte.push({ land: land || null, gebiet: gebiet || null, gruppen: gruppen(gw) });
+    for (const [land, lw] of gruppiere(rest, w => w.land || '', landRang)) {
+      for (const [gebiet, gw] of gruppiere(lw, w => art === 'Rosé' ? '' : bdxGebiet(w))) {
+        if (gebiet !== 'Bordeaux') { abschnitte.push({ land: land || null, gebiet: gebiet || null, gruppen: gruppen(gw) }); continue; }
+        const app = w => BORDEAUX.info(w)?.app || BORDEAUX.appVon(w.gebiet) || '';
+        const apps = [...new Set(gw.map(app))].sort((a, b) => !!a - !!b || BORDEAUX.rangApp(a) - BORDEAUX.rangApp(b));
+        for (const a of apps) abschnitte.push({ land: land || null, gebiet, app: a || null, gruppen: bdxGruppen(gw.filter(w => app(w) === a)) });
+      }
     }
     kapitel.push({ titel: ART_TITEL[art] || art, abschnitte });
   }
@@ -266,10 +400,13 @@ function zeige(d, vorschau) {
     const [de0, en0] = k.titel.split(' | '); const de = en0 || de0, en = en0 ? de0 : '';
     nav += `<a href="#kapitel-${i}">${esc(de)}</a>`;
     html += `<section class="wk__kap" id="kapitel-${i}"><h2>${esc(de)}${en ? `<small>${esc(en)}</small>` : ''}</h2>`;
-    let land = null;
+    let land = null, gebiet = null;
     for (const a of k.abschnitte) {
-      if (a.land && a.land !== land) { html += `<h3 class="wk__land">${esc(landTitel(a.land))}</h3>`; land = a.land; }
-      if (a.gebiet) html += `<h4 class="wk__gebiet">${esc(a.gebiet)}</h4>`;
+      const neuesLand = a.land && a.land !== land;
+      if (neuesLand) { html += `<h3 class="wk__land">${esc(landTitel(a.land))}</h3>`; land = a.land; }
+      if (a.gebiet && (!a.app || a.gebiet !== gebiet || neuesLand)) html += `<h4 class="wk__gebiet">${esc(akzente(a.gebiet, a))}</h4>`;
+      if (a.app) html += `<h5 class="wk__app">${esc(a.app)}</h5>`;
+      gebiet = a.gebiet;
       for (const g of a.gruppen) html += '<div class="wk__g">' + g.map(w => `<div class="wk__z"><span class="j">${w.jahrgang || 'N.V.'}</span><span>${esc(kartenText(w))}${gr(Number(w.flaschengroesse_l))}</span><span class="p">${preis(Number(w.vk))}</span></div>`).join('') + '</div>';
     }
     html += '</section>';
